@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Tideglobe prototype</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#1b1440;color:#fff;font-family:system-ui,sans-serif}
+[hidden]{display:none!important}
+canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+#gl{touch-action:none;outline:none}
+.t,h1{font-family:"Arial Black",Impact,sans-serif;font-style:italic;font-weight:900;letter-spacing:.02em;line-height:1.15;
+ filter:drop-shadow(2px 0 #1a0f3d) drop-shadow(-2px 0 #1a0f3d) drop-shadow(0 2px #1a0f3d) drop-shadow(0 -2px #1a0f3d) drop-shadow(3px 4px #ff5d8f)}
+.t{position:absolute;font-size:clamp(15px,3.4vmin,36px)}
+.t span,h1{background:linear-gradient(#fff 15%,#7fe9ff 50%,#2a7bff 90%);-webkit-background-clip:text;background-clip:text;color:transparent;padding-right:.15em}
+.t b{background:linear-gradient(#fff6c2,#ffb52e 60%,#ff6a1f);-webkit-background-clip:text;background-clip:text;color:transparent;padding-right:.15em}
+#hud{position:absolute;inset:0;pointer-events:none}
+#hud svg{position:absolute;overflow:visible}
+#quake{transform-box:fill-box;transform-origin:bottom;transition:transform .3s}
+.hot{animation:hot .5s infinite alternate}@keyframes hot{to{filter:drop-shadow(0 0 10px #ff3b6b)}}
+#toast{left:0;right:0;top:15%;text-align:center;opacity:0;transition:opacity .25s;font-size:clamp(20px,5vmin,48px)}
+#leak{position:absolute;left:50%;bottom:86px;transform:translateX(-50%);background:#1a0f3ddd;border-radius:8px;padding:6px 14px;display:flex;gap:10px;align-items:center;font-weight:600}
+#leakArrow{display:inline-block;font-size:22px;line-height:1}
+#pads{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:10px}
+button{font:600 15px system-ui;color:#fff;background:#2b1f63;border:1px solid #9d8cff;border-radius:8px;padding:10px 16px;cursor:pointer}
+button:hover{background:#3b2c85}button:focus-visible,input:focus-visible{outline:3px solid #7fe9ff;outline-offset:2px}
+.go{background:#e8447a;border-color:#ffb3cb}.go:hover{background:#f2598c}
+.panel{position:absolute;inset:0;margin:auto;width:min(430px,calc(100vw - 24px));box-sizing:border-box;height:fit-content;max-height:calc(100vh - 16px);overflow:auto;background:#1a0f3df2;border:2px solid #9d8cff;border-radius:14px;padding:20px 24px}
+h1{margin:0 0 4px;font-size:38px;width:fit-content}p{margin:6px 0;color:#d6cff5;font-size:14px;line-height:1.5}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:10px 0;font-size:15px}
+.row input[type=number]{width:92px;font:15px system-ui;padding:7px;border-radius:6px;border:1px solid #9d8cff;background:#0f0828;color:#fff}
+.row input[type=checkbox]{width:19px;height:19px;accent-color:#e8447a}
+.sizes{display:flex;gap:6px;flex-wrap:wrap}.sizes button{padding:6px 11px;font-size:13px}
+.acts{display:flex;gap:10px;margin-top:14px}#error{color:#ff9db8;min-height:1.4em}#cells{color:#d6cff5;font-size:13px}
+</style></head><body>
+<canvas id="bg"></canvas><canvas id="gl" tabindex="-1" aria-label="The planet"></canvas>
+
+<div id="hud" hidden>
+<div class="t" style="left:4%;top:4%"><span>score</span> <b id="score">0</b></div>
+<div class="t" style="right:4%;top:4%;text-align:right"><span>level</span> <b id="level">1</b><br><span>lakes</span> <b id="lakes">x0</b></div>
+<div class="t" style="left:50%;top:4%;transform:translateX(-50%)"><b id="timer"></b></div>
+<div class="t" id="toast" aria-live="polite" style="position:absolute"></div>
+<svg style="left:4%;top:26%;height:44%" viewBox="0 0 60 320"><defs><linearGradient id="c" x2="1"><stop stop-color="#5d5a86"/><stop offset=".35" stop-color="#f4f2ff"/><stop offset=".6" stop-color="#9a96c8"/><stop offset="1" stop-color="#3b3763"/></linearGradient><clipPath id="tank"><rect x="14" y="14" width="42" height="272" rx="8"/></clipPath></defs>
+<rect x="4" y="4" width="52" height="292" rx="12" fill="url(#c)" stroke="#1a0f3d" stroke-width="4"/><rect x="14" y="14" width="32" height="272" rx="5" fill="#20163f"/>
+<rect id="quake" x="14" y="14" width="32" height="272" rx="5" fill="#ff7a2e"/><path d="M32 30l-9 34 13 24-14 40 12 32-10 38 12 30-8 44" fill="none" stroke="#571a2c" stroke-width="4"/>
+<text x="30" y="316" text-anchor="middle" fill="#fff" font-size="16" font-weight="700">quake</text></svg>
+<svg id="bar" style="right:4%;top:26%;height:44%" viewBox="0 0 70 320"><rect x="4" y="4" width="62" height="292" rx="16" fill="url(#c)" stroke="#1a0f3d" stroke-width="4"/><rect x="14" y="14" width="42" height="272" rx="8" fill="#20163f"/>
+<g clip-path="url(#tank)"><g id="water" transform="translate(0 272)"><path d="M14 18q10-9 21 0t21 0v272H14z" fill="#2f9bff"/><path d="M20 30v240" stroke="#a9e6ff" stroke-width="5" opacity=".6"/></g></g>
+<text id="barText" x="35" y="156" text-anchor="middle" fill="#fff" font-size="16" font-weight="800" stroke="#1a0f3d" stroke-width="4" paint-order="stroke">0%</text>
+<text x="35" y="316" text-anchor="middle" fill="#fff" font-size="16" font-weight="700">water</text></svg>
+<svg style="right:4%;bottom:4%;height:17%" viewBox="0 0 120 120"><rect x="4" y="4" width="112" height="112" rx="16" fill="url(#c)" stroke="#1a0f3d" stroke-width="5"/><rect x="15" y="15" width="90" height="90" rx="7" fill="#20163f"/><g id="next"></g><text id="nextName" x="60" y="101" text-anchor="middle" fill="#fff" font-size="14" font-weight="700"></text></svg>
+<div id="leak" hidden><span id="leakArrow">&#8593;</span> Leak on the far side</div>
+</div>
+<div id="pads" hidden><button id="turn">Rotate</button><button id="dropBtn" class="go">Drop</button></div>
+
+<form id="menu" class="panel" novalidate>
+<h1>Tideglobe</h1>
+<p>Raise walls, catch water in lakes, and keep loose water out of the water bar. More separate lakes multiply your score.</p>
+<div class="row"><label for="size">Planet size (squares per edge)</label><span><span id="cells"></span> <input id="size" name="size" type="number" min="3" step="1" value="10"></span></div>
+<div class="sizes"><button type="button" data-size="5">Tiny</button><button type="button" data-size="10">Standard</button><button type="button" data-size="20">Large</button><button type="button" data-size="50">Huge</button></div>
+<div class="row"><label for="dropTime">Drop timer in seconds (0 = off)</label><input id="dropTime" name="dropTime" type="number" min="0" step="any" value="12"></div>
+<div class="row"><label for="wpc">Water per drop</label><input id="wpc" name="water" type="number" min="0" step="any" value="1"></div>
+<div class="row"><label for="barSize">Water bar size (%)</label><input id="barSize" name="bar" type="number" min="1" step="any" value="100"></div>
+<div class="row"><label for="hazards">Bombs</label><input id="hazards" name="hazards" type="checkbox" checked></div>
+<div class="row"><label for="quakes">Earthquakes</label><input id="quakes" name="quakes" type="checkbox" checked></div>
+<div class="row"><label for="peaks">Corner peaks</label><input id="peaks" name="peaks" type="checkbox" checked></div>
+<div id="error" role="alert"></div>
+<button id="startBtn" class="go" type="submit">Start</button>
+<p>Arrows or WASD move by half a square, or a full square with Shift. Q and E rotate, Space drops. Drag to look around, click to jump, scroll to zoom. P pauses, M mutes, R switches retro pixels.</p>
+</form>
+<div id="pause" class="panel" hidden><h1>Paused</h1><div class="acts"><button id="resume" class="go">Resume</button><button class="toMenu">Menu</button></div></div>
+<div id="over" class="panel" hidden><h1>Flooded!</h1><p>The water bar is full.</p><p id="result"></p><div class="acts"><button id="again" class="go">Play again</button><button class="toMenu">Menu</button></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module" src="src/main.js"></script>
+</body></html>

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Tideglobe concept</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#1b1440;font-family:"Arial Black",Impact,sans-serif}
+canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+#gl{cursor:grab;touch-action:none}
+.t{position:absolute;font-style:italic;font-weight:900;font-size:clamp(17px,3.4vmin,36px);letter-spacing:.02em;line-height:1.15;pointer-events:none;
+ filter:drop-shadow(2px 0 #1a0f3d) drop-shadow(-2px 0 #1a0f3d) drop-shadow(0 2px #1a0f3d) drop-shadow(0 -2px #1a0f3d) drop-shadow(3px 4px #ff5d8f)}
+.t span{background:linear-gradient(#fff 15%,#7fe9ff 50%,#2a7bff 90%);-webkit-background-clip:text;background-clip:text;color:transparent;padding-right:.15em}
+.t b{background:linear-gradient(#fff6c2,#ffb52e 60%,#ff6a1f);-webkit-background-clip:text;background-clip:text;color:transparent;padding-right:.15em}
+#hud{position:absolute;inset:0;pointer-events:none}
+#hud svg{position:absolute}
+button{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);font:600 13px system-ui;color:#fff;background:#1a0f3dcc;border:1px solid #9d8cff;border-radius:6px;padding:7px 12px;cursor:pointer}
+</style></head><body>
+<canvas id="bg"></canvas><canvas id="gl" role="img" aria-label="Concept: a checkered planet with rounded hills holding lakes, a rainbow over it and a spiked ring piece hovering above"></canvas>
+<div id="hud">
+<div class="t" style="left:4%;top:5%"><span>score</span> <b>12,480</b></div>
+<div class="t" style="right:4%;top:5%;text-align:right"><span>level</span> <b>4</b><br><span>lakes</span> <b>x5</b></div>
+<svg style="left:4%;top:28%;height:44%" viewBox="0 0 60 300"><defs><linearGradient id="c" x2="1"><stop stop-color="#5d5a86"/><stop offset=".35" stop-color="#f4f2ff"/><stop offset=".6" stop-color="#9a96c8"/><stop offset="1" stop-color="#3b3763"/></linearGradient></defs>
+<rect x="4" y="4" width="52" height="292" rx="12" fill="url(#c)" stroke="#1a0f3d" stroke-width="4"/><rect x="14" y="14" width="32" height="272" rx="5" fill="#20163f"/>
+<path d="M14 190h8l4-9 6 16 5-12 4 5h5v91a5 5 0 0 1-5 5H19a5 5 0 0 1-5-5z" fill="#ff7a2e"/><path d="M30 205l-8 18 14 10-12 20 8 26" fill="none" stroke="#571a2c" stroke-width="4"/></svg>
+<svg style="right:4%;top:30%;height:26%" viewBox="0 0 160 160"><circle cx="80" cy="80" r="74" fill="url(#c)" stroke="#1a0f3d" stroke-width="5"/><circle cx="80" cy="80" r="57" fill="#20163f"/>
+<path d="M27 101q13-10 27 0t27 0 27 0 25 0A57 57 0 0 1 27 101z" fill="#2f9bff"/><circle cx="80" cy="76" r="20" fill="#ff5d8f"/><circle cx="74" cy="70" r="7" fill="#ffd0df"/></svg>
+<svg style="right:4%;bottom:6%;height:15%" viewBox="0 0 120 120"><rect x="4" y="4" width="112" height="112" rx="16" fill="url(#c)" stroke="#1a0f3d" stroke-width="5"/><rect x="17" y="17" width="86" height="86" rx="7" fill="#20163f"/><circle cx="60" cy="60" r="28" fill="#2f9bff"/><ellipse cx="51" cy="49" rx="10" ry="7" fill="#e6f8ff"/></svg>
+</div>
+<button id="px" aria-pressed="true">Retro pixels: on</button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const N=12,S=8,M=N*S,STEP=.05,LEVEL=1.55;
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const F=[[V(0,0,1),V(1,0,0),V(0,1,0)],[V(1,0,0),V(0,0,-1),V(0,1,0)],[V(0,0,-1),V(-1,0,0),V(0,1,0)],[V(-1,0,0),V(0,0,1),V(0,1,0)],[V(0,1,0),V(1,0,0),V(0,0,-1)],[V(0,-1,0),V(1,0,0),V(0,0,1)]];
+const dir=(f,x,y)=>F[f][0].clone().addScaledVector(F[f][1],Math.tan((x/N*2-1)*Math.PI/4)).addScaledVector(F[f][2],Math.tan((y/N*2-1)*Math.PI/4)).normalize();
+const lakes=[[[3.5,3.6,2.5,1.7],[8.6,7.6,1.8,2.4],[3,8.8,1.3,1.2]],[[5,6,2.8,2.2],[9,2.6,1.3,1]],[[6,6,3,3]],[[7,5,2,2.8],[2.6,8,1,1.4]],[[4,4,2,1.6],[8.4,7.4,2,1.7]],[[6,5,3,2]]];
+const cells=[],at=(f,i,j)=>cells[f*N*N+i*N+j];
+const inside=(f,i,j)=>i>0&&j>0&&i<N-1&&j<N-1&&lakes[f].some(([x,y,a,b])=>((i+.5-x)/a)**2+((j+.5-y)/b)**2<1);
+const rnd=n=>{const s=Math.sin(n*127.1)*43758.5;return s-Math.floor(s)};
+for(let f=0;f<6;f++)for(let i=0;i<N;i++)for(let j=0;j<N;j++){
+ const wet=inside(f,i,j);let near=false;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)near=near||inside(f,i+a,j+b);
+ const rock=(i%(N-1)==0)&&(j%(N-1)==0),r=rnd(f*200+i*13+j);
+ cells.push({f,i,j,wet,rock,d:dir(f,i+.5,j+.5),h:rock?3.4:wet?0:near?(r>.82?4.4:r>.5?3:2.3):r>.9?1:0});}
+function height(d){let s=0,w=0;for(const c of cells){const q=d.x*c.d.x+d.y*c.d.y+d.z*c.d.z;if(q<.975)continue;const e=Math.exp(620*(q-1));s+=e*c.h;w+=e}return s/w}
+let best=[99];
+const pairs=[];for(const c of cells)if(c.i%(N-1)==0||c.j%(N-1)==0)for(const e of cells)if(e.f>c.f&&c.d.dot(e.d)>.988)pairs.push([c,e]);
+for(let m=0;m<64;m++){let bad=0;for(const[a,b]of pairs)if(((a.i+a.j+(m>>a.f))&1)==((b.i+b.j+(m>>b.f))&1))bad+=(a.f==0||b.f==0)?1.2:1;if(bad<best[0])best=[bad,m]}
+const planet=new THREE.Group();
+function build(filter,rad,color){
+ const P=[],C=[],K=[],acc=new Map(),key=d=>`${Math.round(d.x*3e3)},${Math.round(d.y*3e3)},${Math.round(d.z*3e3)}`;
+ for(let f=0;f<6;f++){const g=[];for(let x=0;x<=M;x++)for(let y=0;y<=M;y++)g.push(null);
+  const get=(x,y)=>g[x*(M+1)+y]||(g[x*(M+1)+y]=(()=>{const d=dir(f,x/S,y/S);return{p:d.clone().multiplyScalar(rad(d)),k:key(d)}})());
+  for(let x=0;x<M;x++)for(let y=0;y<M;y++){const c=at(f,x/S|0,y/S|0);if(!filter(f,(x+.5)/S,(y+.5)/S))continue;
+   const q=[get(x,y),get(x+1,y),get(x+1,y+1),get(x,y+1)],n=q[2].p.clone().sub(q[0].p).cross(q[3].p.clone().sub(q[1].p));
+   for(const v of q){const a=acc.get(v.k);a?a.add(n):acc.set(v.k,n.clone())}
+   const col=color(c);for(const t of[0,1,2,0,2,3]){P.push(q[t].p.x,q[t].p.y,q[t].p.z);K.push(q[t].k);C.push(col.r,col.g,col.b)}}}
+ const NN=[];for(const k of K){const n=acc.get(k).clone().normalize();NN.push(n.x,n.y,n.z)}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(NN,3));g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));return g}
+const A=new THREE.Color('#ff9a3c'),B=new THREE.Color('#8a4fd8'),R=new THREE.Color('#5a5f86');
+planet.add(new THREE.Mesh(build(()=>true,d=>1+height(d)*STEP,c=>c.rock?R:((c.i+c.j+(best[1]>>c.f))&1)?A:B),new THREE.MeshPhongMaterial({vertexColors:true,shininess:18,specular:0x443355})));
+const nearWet=(f,x,y)=>{for(let i=Math.max(0,Math.floor(x)-1);i<=Math.min(N-1,Math.floor(x)+1);i++)for(let j=Math.max(0,Math.floor(y)-1);j<=Math.min(N-1,Math.floor(y)+1);j++)if(at(f,i,j).wet&&Math.max(Math.abs(x-i-.5),Math.abs(y-j-.5))<=1)return true;return false};
+planet.add(new THREE.Mesh(build(nearWet,()=>1+LEVEL*STEP,()=>new THREE.Color('#25a5ff')),new THREE.MeshPhongMaterial({vertexColors:true,transparent:true,opacity:.86,shininess:120,specular:0xffffff})));
+['#ff4f8b','#ff9a3c','#ffe14d','#4dea9a','#3fb8ff','#9a6bff'].forEach((c,i)=>{const m=new THREE.Mesh(new THREE.TorusGeometry(1.52-i*.034,.018,6,90,Math.PI*.62),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.62,depthWrite:false}));m.rotation.set(-.5,.35,.75);planet.add(m)});
+
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(36,1,.1,50);scene.add(planet);
+scene.add(new THREE.HemisphereLight(0xdfe6ff,0x5a2f7a,.72));const sun=new THREE.DirectionalLight(0xfff0d8,.85);sun.position.set(-3,4,4);scene.add(sun);
+const UP=V(0,1,0),hover=new THREE.Group(),aim=V(0,.6,.8).normalize(),ax=V(1,0,0),ay=aim.clone().cross(ax).normalize();scene.add(hover);
+const ring=[];for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)if(a||b)ring.push([a,b]);
+const W=.131,spot=(x,y)=>aim.clone().addScaledVector(ax,x*W).addScaledVector(ay,y*W).normalize();
+const cone=new THREE.ConeGeometry(.027,.1,6),cm=new THREE.MeshPhongMaterial({color:0xf4ffe0,emissive:0x1f9a3a,shininess:80,specular:0xffffff});
+for(const[a,b]of ring)for(let i=0;i<3;i++)for(let j=0;j<3;j++){const d=spot(a+(i-1)/3,b+(j-1)/3),m=new THREE.Mesh(cone,cm);m.position.copy(d).multiplyScalar(1.72);m.quaternion.setFromUnitVectors(UP,d);hover.add(m)}
+const sg=new THREE.BufferGeometry(),sh=new THREE.Mesh(sg,new THREE.MeshBasicMaterial({color:0x12082e,transparent:true,opacity:.62,side:2,depthWrite:false}));scene.add(sh);
+function shadow(){const inv=planet.quaternion.clone().invert(),P=[];const at2=(x,y)=>{const d=spot(x,y),l=d.clone().applyQuaternion(inv);return d.multiplyScalar(1.012+Math.max(height(l),0)*STEP)};
+ for(const[a,b]of ring)for(let i=0;i<4;i++)for(let j=0;j<4;j++){const x=a-.5+i/4,y=b-.5+j/4,q=[at2(x,y),at2(x+.25,y),at2(x+.25,y+.25),at2(x,y+.25)];for(const t of[0,1,2,0,2,3])P.push(q[t].x,q[t].y,q[t].z)}
+ sg.setAttribute('position',new THREE.Float32BufferAttribute(P,3))}
+const drops=[];for(let i=0;i<34;i++){const d=V(rnd(i)-.5,rnd(i+50)-.5,rnd(i+90)-.5).normalize(),m=new THREE.Mesh(new THREE.SphereGeometry(.013,6,5),new THREE.MeshPhongMaterial({color:0x7fdcff,shininess:120}));m.scale.y=2;m.quaternion.setFromUnitVectors(UP,d);scene.add(m);drops.push([m,d,rnd(i+7)])}
+const fd=V(-.86,.62,.25).normalize();
+for(let i=0;i<26;i++){const t=i/25,m=new THREE.Mesh(new THREE.IcosahedronGeometry(i?.05+.05*t*(.7+rnd(i)):.075,1),new THREE.MeshBasicMaterial({color:new THREE.Color().lerpColors(new THREE.Color(i<9?'#ffdf5a':'#ff6a2e'),new THREE.Color('#57406e'),Math.min(1,t*1.2)),transparent:true,opacity:i?.75*(1-t*.75):1}));m.position.copy(fd).multiplyScalar(1.32+t*.75).add(V((rnd(i+3)-.5)*.09*t,(rnd(i+5)-.5)*.09*t,0));scene.add(m)}
+const gl=document.getElementById('gl'),rn=new THREE.WebGLRenderer({canvas:gl,alpha:true,antialias:true});let retro=true;
+function size(){const w=innerWidth,h=innerHeight,k=retro?Math.min(1,380/h):Math.min(devicePixelRatio,2);rn.setPixelRatio(1);rn.setSize(Math.round(w*k),Math.round(h*k),false);cam.aspect=w/h;cam.position.set(0,.25,cam.aspect<1?5/cam.aspect:5);cam.lookAt(0,.08,0);cam.updateProjectionMatrix()}
+planet.quaternion.setFromEuler(new THREE.Euler(.28,-.45,0));shadow();size();onresize=size;
+const bg=document.getElementById('bg'),bc=bg.getContext('2d');bg.width=240;bg.height=150;const im=bc.createImageData(240,150);
+const ns=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),s=t=>t*t*(3-2*t),u=s(x-i),v=s(y-j),r=(a,b)=>rnd(a*7.3+b*31.7+5);return(r(i,j)*(1-u)+r(i+1,j)*u)*(1-v)+(r(i,j+1)*(1-u)+r(i+1,j+1)*u)*v};
+for(let y=0;y<150;y++)for(let x=0;x<240;x++){let n=0,a=.5;const q=ns(x/40,y/30)*2;for(let o=0;o<5;o++){n+=a*Math.abs(ns(x/42*2**o+q,y/30*2**o+q)*2-1);a*=.5}n=Math.min(1,n*1.7);const t=y/150,mix=(p,q,k)=>p.map((e,i)=>e+(q[i]-e)*k),c=mix(mix([32,20,82],[20,92,130],t),mix([214,104,178],[126,214,222],t),1-n);im.data.set([c[0],c[1],c[2],255],(y*240+x)*4)}
+bc.putImageData(im,0,0);
+let last=null;gl.onpointerdown=e=>{last=[e.clientX,e.clientY];gl.setPointerCapture(e.pointerId)};gl.onpointerup=gl.onpointercancel=()=>last=null;
+gl.onpointermove=e=>{if(!last)return;planet.quaternion.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler((e.clientY-last[1])*.006,(e.clientX-last[0])*.006,0)));last=[e.clientX,e.clientY];shadow()};
+const px=document.getElementById('px');px.onclick=()=>{retro=!retro;px.textContent='Retro pixels: '+(retro?'on':'off');px.setAttribute('aria-pressed',retro);size()};
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function frame(ms){const t=still?0:ms/1000;hover.position.copy(aim).multiplyScalar(Math.sin(t*2)*.02);for(const[m,d,o]of drops)m.position.copy(d).multiplyScalar(1.75-((t*.3+o)%1)*.7);rn.render(scene,cam);requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+</script></body></html>
